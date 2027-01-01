@@ -1,0 +1,24 @@
+# Ядро CMDB: локальная копия до подключения submodule
+/core/
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+# Сборка
+build/
+dist/
+*.spec
+# Рабочие данные
+data/
+logs/
+exports/
+attachments/
+config.json
+*.bak-*
+*.db
+*.db-wal
+*.db-shm
+
+# Журнал сборки
+build.log

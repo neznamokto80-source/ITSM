@@ -1,0 +1,8 @@
+PyQt5>=5.15
+fastapi>=0.110
+uvicorn>=0.27
+python-multipart>=0.0.9
+cryptography>=42
+segno>=1.6
+openpyxl>=3.1
+pywin32>=306; sys_platform == "win32"

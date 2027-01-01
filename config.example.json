@@ -1,0 +1,51 @@
+{
+  "database": {
+    "engine": "sqlite",
+    "path": "data/itsm.db",
+    "network_mode": "auto",
+    "timeout": 10.0,
+    "busy_timeout_ms": 0,
+    "journal_mode": "auto",
+    "retries": 3,
+    "backup_on_start": true,
+    "backup_keep": 7,
+    "backup_dir": "data/backup"
+  },
+  "web": {
+    "host": "127.0.0.1",
+    "port": 8010,
+    "public_url": "",
+    "secret": "",
+    "idle_minutes": 20,
+    "admin_idle_minutes": 15,
+    "session_hours": 8,
+    "secure_cookie": true,
+    "https_only": true,
+    "ssl_certfile": "",
+    "ssl_keyfile": "",
+    "trusted_proxies": [],
+    "health_token": "",
+    "backup_daily": true,
+    "password_iterations": 600000
+  },
+  "portal": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 8010,
+    "session_minutes": 480,
+    "ticket_types": ["interaction", "incident", "change"],
+    "attachments_dir": "data/attachments",
+    "ticket_prefix": "HD-",
+    "ticket_counter": 1
+  },
+  "security": {
+    "attachments_quota_mb": 2048,
+    "backup_keep_daily": 30,
+    "backup_keep_update": 5,
+    "backup_encrypt": true,
+    "backup_encryption": "aes",
+    "backup_key_file": "",
+    "audit_export_hours": 24,
+    "require_readonly_app_dir": false
+  }
+}
