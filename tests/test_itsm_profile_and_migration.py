@@ -162,3 +162,25 @@ def test_migration_copies_tickets_users_and_directories(tmp_path):
     ).fetchone()
     assert row == ("hash-keep", "salt-keep", 1, "SECRET2FA")
     conn.close()
+
+
+def test_run_migration_accepts_attachments_directory(tmp_path, monkeypatch):
+    """CLI-миграция передаёт папку вложений списком, а не Path."""
+    from itsm.main import run_migration
+
+    source = tmp_path / "source"
+    source.mkdir()
+    attachments = source / "attachments"
+    attachments.mkdir()
+    (attachments / "file.txt").write_text("attachment", encoding="utf-8")
+    ensure_database(source / "itsm.db")
+    monkeypatch.setenv("ITSM_DATA_DIR", str(tmp_path / "profile"))
+    target = tmp_path / "target" / "itsm.db"
+    target.parent.mkdir()
+
+    assert run_migration(str(source), str(target)) == 0
+    assert target.is_file()
+    assert (target.parent / "attachments" / "file.txt").read_text(encoding="utf-8") == "attachment"
+    conn = sqlite3.connect(str(target))
+    assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    conn.close()

@@ -79,22 +79,25 @@ class AttachmentsDialog(QDialog):
         root.addWidget(self.table, 1)
 
         buttons = QHBoxLayout()
-        add_button = QPushButton("Добавить…")
-        add_button.setObjectName("primary")
-        add_button.clicked.connect(self.add_file)
-        open_button = QPushButton("Открыть")
-        open_button.setObjectName("secondary")
-        open_button.clicked.connect(self.open_selected)
-        remove_button = QPushButton("Удалить")
-        remove_button.setObjectName("secondary")
-        remove_button.clicked.connect(self.remove_selected)
+        editable = bool(getattr(self.services, "can_edit", True))
+        self.add_button = QPushButton("Добавить…")
+        self.add_button.setObjectName("primary")
+        self.add_button.clicked.connect(self.add_file)
+        self.add_button.setEnabled(editable)
+        self.open_button = QPushButton("Открыть")
+        self.open_button.setObjectName("secondary")
+        self.open_button.clicked.connect(self.open_selected)
+        self.remove_button = QPushButton("Удалить")
+        self.remove_button.setObjectName("secondary")
+        self.remove_button.clicked.connect(self.remove_selected)
+        self.remove_button.setEnabled(editable)
         close_button = QPushButton("Закрыть")
         close_button.setObjectName("secondary")
         close_button.clicked.connect(self.reject)
-        buttons.addWidget(add_button)
-        buttons.addWidget(open_button)
-        buttons.addWidget(remove_button)
-        if getattr(self.services, "can_admin", lambda: False)():
+        buttons.addWidget(self.add_button)
+        buttons.addWidget(self.open_button)
+        buttons.addWidget(self.remove_button)
+        if bool(getattr(self.services, "can_admin", False)):
             rescan_button = QPushButton("Проверить снова")
             rescan_button.setObjectName("secondary")
             rescan_button.clicked.connect(self.rescan_attachments)
@@ -144,6 +147,8 @@ class AttachmentsDialog(QDialog):
     # ------------------------------------------------------------------ #
     def add_file(self) -> None:
         """Копирует выбранный файл в каталог вложений."""
+        if not bool(getattr(self.services, "can_edit", True)):
+            return
         chosen, _filter = QFileDialog.getOpenFileName(
             self,
             "Приложить файл",
@@ -198,6 +203,8 @@ class AttachmentsDialog(QDialog):
 
     def remove_selected(self) -> None:
         """Удаляет выбранное вложение."""
+        if not bool(getattr(self.services, "can_edit", True)):
+            return
         item = self._selected()
         if item is None:
             QMessageBox.information(self, "Вложения", "Выберите вложение.")

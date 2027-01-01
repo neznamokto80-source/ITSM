@@ -74,10 +74,18 @@ def _page(request: Request, account: dict, title: str, body: str,
           active: str = "", subtitle: str = "", status: int = 200,
           actions: str = ""):
     nonce = str(getattr(request.state, "nonce", "") or "")
+    show_groups = access.is_admin(account)
+    if not show_groups and access.role_of(account) == "editor":
+        try:
+            login = str(account.get("login") or "")
+            items = services_for(request, account).itsm.groups_for_user(login)
+            show_groups = any(int(item.get("is_lead") or 0) for item in items)
+        except Exception:  # noqa: BLE001 - меню не должно ломать страницу
+            show_groups = False
     return HTMLResponse(
         layout(title, account, body, active, subtitle, nonce,
                theme=_theme_of(request), next_url=str(request.url.path),
-               actions=actions),
+               actions=actions, show_groups=show_groups),
         status_code=status,
     )
 

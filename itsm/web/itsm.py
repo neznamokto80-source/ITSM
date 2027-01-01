@@ -317,7 +317,7 @@ def register(application, config) -> None:
             "</label>"
             for dev in itsm.ticket_devices(login)
         ) or "<p class='muted checkbox-empty'>Техники в базе нет.</p>"
-        create = card(
+        create = "" if not access.can_write(account) else card(
             "Новый тикет",
             "<form method='post' action='/tickets/create' class='grid'>"
             "<div><label>Тип</label><select name='ticket_type'>"
@@ -538,10 +538,11 @@ def register(application, config) -> None:
                       "<button class='btn btn-primary'>Добавить запись</button></form>"
                       if can_write else ""))
             + card("Вложения", att_html
-                   + "<form method='post' action='/tickets/" + esc(number)
-                   + "/attach' enctype='multipart/form-data' class='actions'>"
-                   "<input type='file' name='file'><input name='caption' placeholder='подпись'>"
-                   "<button class='btn btn-secondary'>Приложить</button></form>")
+                   + ("<form method='post' action='/tickets/" + esc(number)
+                      + "/attach' enctype='multipart/form-data' class='actions'>"
+                      "<input type='file' name='file'><input name='caption' placeholder='подпись'>"
+                      "<button class='btn btn-secondary'>Приложить</button></form>"
+                      if can_write else ""))
         )
         return _page(request, account, f"Тикет {number}", body, "/tickets")
 

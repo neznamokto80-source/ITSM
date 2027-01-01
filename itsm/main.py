@@ -53,11 +53,12 @@ def run_migration(source: str, db_path: str | None) -> int:
     config = load_itsm_config()
     target = Path(db_path) if db_path else config.db_path
     source_path = Path(source)
+    attachments = source_path / "attachments"
     report = migrate_legacy(
         target,
         source_path / "cmdb_test.db",
         source_path / "itsm.db",
-        source_path / "attachments",
+        [attachments] if attachments.is_dir() else [],
     )
     for key, value in report.items():
         print(f"{key}: {value}")

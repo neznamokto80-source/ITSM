@@ -13,6 +13,7 @@ from itsm.service import (
 )
 from itsm.ui.dialogs.ticket_dialog import TicketDialog
 from utils.timeutil import to_local_text
+from itsm.ui import permissions
 
 
 class TicketsTab(QWidget):
@@ -100,20 +101,33 @@ class TicketsTab(QWidget):
     def _read_only(self) -> bool:
         return not bool(getattr(self.services, "can_edit", True))
 
+    def _requester_only(self) -> bool:
+        return permissions.requester_own_tickets_only(self.services)
+
     def refresh(self) -> None:
         login = str(self.services.user or "")
         itsm = self.services.itsm
-        self.items = itsm.list_tickets(
+        requester_only = self._requester_only()
+        for button in (self.mine_button, self.group_button,
+                       self.overdue_button, self.create_button):
+            button.setVisible(not requester_only)
+        common = dict(
             ticket_type=str(self.type_combo.currentData() or ""),
             status=str(self.status_combo.currentData() or ""),
-            mine_login=login if self.mine_button.isChecked() else "",
-            my_groups_unassigned_login=(
-                login if self.group_button.isChecked() else ""
-            ),
-            overdue=self.overdue_button.isChecked(),
             device=self.device_edit.text().strip(),
             search=self.search_edit.text().strip(),
         )
+        if requester_only:
+            self.items = itsm.list_tickets(requester=login, **common)
+        else:
+            self.items = itsm.list_tickets(
+                mine_login=login if self.mine_button.isChecked() else "",
+                my_groups_unassigned_login=(
+                    login if self.group_button.isChecked() else ""
+                ),
+                overdue=self.overdue_button.isChecked(),
+                **common,
+            )
         self.table.setRowCount(len(self.items))
         for row, item in enumerate(self.items):
             values = [
@@ -131,6 +145,7 @@ class TicketsTab(QWidget):
             for col, value in enumerate(values):
                 self.table.setItem(row, col, QTableWidgetItem(str(value)))
         self.create_button.setEnabled(not self._read_only())
+        self.create_button.setVisible(not requester_only)
         self.hint.setEnabled(bool(self.items))
 
     def open_selected(self) -> None:
@@ -143,7 +158,7 @@ class TicketsTab(QWidget):
         self.refresh()
 
     def _create(self) -> None:
-        if self._read_only():
+        if self._read_only() or self._requester_only():
             return
         from itsm.ui.dialogs.ticket_create_dialog import TicketCreateDialog
         dialog = TicketCreateDialog(self.services, self)

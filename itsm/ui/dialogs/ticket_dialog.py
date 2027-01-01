@@ -144,10 +144,10 @@ class TicketDialog(QDialog):
         att_row = QHBoxLayout()
         self.caption_edit = QLineEdit()
         self.caption_edit.setPlaceholderText("Подпись к файлу")
-        add_file = QPushButton("Приложить файл")
-        add_file.clicked.connect(self._attach)
+        self.attach_button = QPushButton("Приложить файл")
+        self.attach_button.clicked.connect(self._attach)
         att_row.addWidget(self.caption_edit, 1)
-        att_row.addWidget(add_file)
+        att_row.addWidget(self.attach_button)
         att_layout.addLayout(att_row)
         self.tabs.addTab(self.attach_page, "Вложения")
 
@@ -268,6 +268,8 @@ class TicketDialog(QDialog):
         self.comment_edit.setEnabled(editable)
         self.public_check.setEnabled(editable)
         self.comment_button.setEnabled(editable)
+        self.attach_button.setEnabled(editable)
+        self.caption_edit.setEnabled(editable)
 
         # Вложения
         self.attach_list.clear()
@@ -427,6 +429,8 @@ class TicketDialog(QDialog):
         ))
 
     def _attach(self) -> None:
+        if not bool(getattr(self.services, "can_edit", True)):
+            return
         path, _filter = QFileDialog.getOpenFileName(
             self, "Приложить файл", "",
             "Все файлы (*.*)",

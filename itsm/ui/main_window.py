@@ -8,6 +8,7 @@ from PyQt5.QtWidgets import (
 )
 
 from itsm.services import ITSMAppServices
+from itsm.ui import permissions
 from itsm.ui.dialogs.login_dialog import PasswordResetDialog
 from itsm.ui.dialogs.twofa_dialog import TwoFactorDialog
 from itsm.ui.tabs.itsm_admin_tab import GroupsSlaTab, OrgTab
@@ -98,10 +99,15 @@ class MainWindow(QMainWindow):
         reset.triggered.connect(self.reset_password)
 
         tool_menu = menu.addMenu("Сервис")
-        self.action_portal = tool_menu.addAction("Настройки портала…")
-        self.action_portal.triggered.connect(self.open_portal_settings)
-        self.action_web = tool_menu.addAction("Веб-сервер и служба ITSMWeb…")
-        self.action_web.triggered.connect(self.open_web_server)
+        self.action_portal = None
+        self.action_web = None
+        if permissions.can_manage_portal(self.services):
+            self.action_portal = tool_menu.addAction("Настройки портала…")
+            self.action_portal.triggered.connect(self.open_portal_settings)
+        if permissions.can_manage_web_server(self.services):
+            self.action_web = tool_menu.addAction(
+                "Веб-сервер и служба ITSMWeb…")
+            self.action_web.triggered.connect(self.open_web_server)
         refresh = tool_menu.addAction("Обновить данные")
         refresh.triggered.connect(self.refresh_all)
 
@@ -114,20 +120,27 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.tabs)
         self.tickets_tab = TicketsTab(self.services, self.config)
         self.tabs.addTab(self.tickets_tab, "Заявки и изменения")
-        if self.services.can_edit:
+        if permissions.can_manage_groups_sla(self.services):
             self.groups_tab = GroupsSlaTab(self.services, self.config)
             self.tabs.addTab(self.groups_tab, "Группы и SLA")
-        self.org_tab = OrgTab(self.services, self.config)
-        self.tabs.addTab(self.org_tab, "Организация")
+        if permissions.show_org_tab(self.services):
+            self.org_tab = OrgTab(self.services, self.config)
+            self.tabs.addTab(self.org_tab, "Организация")
         self.settings_page = QWidget(self)
         layout = QVBoxLayout(self.settings_page)
         layout.addWidget(QLabel("Настройки продукта ITSM"))
-        for text, slot in (
-            ("Настройки портала заявителя…", self.open_portal_settings),
-            ("Веб-сервер и служба ITSMWeb…", self.open_web_server),
+        entries = []
+        if permissions.can_manage_portal(self.services):
+            entries.append(("Настройки портала заявителя…",
+                            self.open_portal_settings))
+        if permissions.can_manage_web_server(self.services):
+            entries.append(("Веб-сервер и служба ITSMWeb…",
+                            self.open_web_server))
+        entries.extend((
             ("Двухфакторная аутентификация…", self.open_twofa),
             ("Сменить пароль…", self.change_password),
-        ):
+        ))
+        for text, slot in entries:
             button = QPushButton(text)
             button.clicked.connect(slot)
             layout.addWidget(button)
@@ -158,6 +171,10 @@ class MainWindow(QMainWindow):
         dialog.exec_()
 
     def open_portal_settings(self) -> None:
+        if not permissions.can_manage_portal(self.services):
+            QMessageBox.warning(self, "Настройки портала",
+                                "Раздел доступен только администратору.")
+            return
         from itsm.ui.dialogs.portal_settings_dialog import PortalSettingsDialog
         if self.config is None:
             return
@@ -165,6 +182,10 @@ class MainWindow(QMainWindow):
         dialog.exec_()
 
     def open_web_server(self) -> None:
+        if not permissions.can_manage_web_server(self.services):
+            QMessageBox.warning(self, "Веб-сервер",
+                                "Раздел доступен только администратору.")
+            return
         from itsm.ui.dialogs.web_server_dialog import WebServerDialog
         dialog = WebServerDialog(self.services, self)
         dialog.exec_()

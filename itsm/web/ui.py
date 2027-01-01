@@ -61,7 +61,8 @@ def _topbar(account: dict, active: str, theme: str, next_url: str = "") -> str:
 
 def layout(title: str, account: dict | None, body: str, active: str = "",
            subtitle: str = "", nonce: str = "", theme: str = "dark",
-           next_url: str = "", actions: str = "") -> str:
+           next_url: str = "", actions: str = "",
+           show_groups: bool | None = None) -> str:
     """Страница ITSM с боковым меню и верхней панелью."""
     sidebar = ""
     topbar = ""
@@ -80,13 +81,18 @@ def layout(title: str, account: dict | None, body: str, active: str = "",
         )
         topbar = _topbar(account, active, theme, next_url)
     elif account is not None:
-        links = [
-            _menu_link("/tickets", "Заявки и изменения", active),
-            _menu_link("/itsm/groups", "Рабочие группы и SLA", active),
-            _menu_link("/itsm/user-stats", "Статистика заявителей", active),
+        role = str(account.get("role") or "")
+        if show_groups is None:
+            show_groups = role == "admin"
+        links = [_menu_link("/tickets", "Заявки и изменения", active)]
+        if show_groups:
+            links.append(_menu_link("/itsm/groups", "Рабочие группы и SLA", active))
+        if role in ("admin", "editor"):
+            links.append(_menu_link("/itsm/user-stats", "Статистика заявителей", active))
+        links.extend([
             _menu_link("/security", "Моя безопасность", active),
             _menu_link("/help", "Справка", active),
-        ]
+        ])
         sync_time = datetime.now().strftime("%H:%M")
         sidebar = (
             "<div class='sidebar'>"

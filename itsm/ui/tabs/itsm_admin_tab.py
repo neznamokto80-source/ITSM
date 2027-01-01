@@ -10,6 +10,7 @@ from PyQt5.QtWidgets import (
 
 from services import AppServices
 from itsm.service import PRIORITY_LABELS, TICKET_TYPES
+from itsm.ui import permissions
 from utils.errors import CmdbError
 from ui.design.widgets import FlowLayout
 
@@ -324,6 +325,7 @@ class OrgTab(QWidget):
     def __init__(self, services: AppServices, config=None, parent=None):
         super().__init__(parent)
         self.services = services
+        self._editable = permissions.can_edit_org(services)
         root = QVBoxLayout(self)
         root.setContentsMargins(12, 12, 12, 12)
         root.addWidget(QLabel("Подразделения:"))
@@ -336,17 +338,20 @@ class OrgTab(QWidget):
         self.dep_name.setPlaceholderText("Новое подразделение")
         self.dep_code = QLineEdit()
         self.dep_code.setPlaceholderText("Код")
-        add_dep = QPushButton("Добавить подразделение…")
-        add_dep.clicked.connect(self._add_dep)
-        edit_dep = QPushButton("Изменить выбранное…")
-        edit_dep.clicked.connect(self._edit_dep)
-        del_dep = QPushButton("Удалить выбранное")
-        del_dep.clicked.connect(self._del_dep)
+        self.add_dep_button = QPushButton("Добавить подразделение…")
+        self.add_dep_button.clicked.connect(self._add_dep)
+        self.edit_dep_button = QPushButton("Изменить выбранное…")
+        self.edit_dep_button.clicked.connect(self._edit_dep)
+        self.del_dep_button = QPushButton("Удалить выбранное")
+        self.del_dep_button.clicked.connect(self._del_dep)
+        for widget in (self.dep_name, self.dep_code, self.add_dep_button,
+                       self.edit_dep_button, self.del_dep_button):
+            widget.setEnabled(self._editable)
         dep_row.addWidget(self.dep_name)
         dep_row.addWidget(self.dep_code)
-        dep_row.addWidget(add_dep)
-        dep_row.addWidget(edit_dep)
-        dep_row.addWidget(del_dep)
+        dep_row.addWidget(self.add_dep_button)
+        dep_row.addWidget(self.edit_dep_button)
+        dep_row.addWidget(self.del_dep_button)
         root.addWidget(dep_row_container)
 
         root.addWidget(QLabel("Локации:"))
@@ -359,14 +364,17 @@ class OrgTab(QWidget):
         self.loc_name.setPlaceholderText("Новая локация")
         self.loc_type = QLineEdit("room")
         self.loc_type.setMaximumWidth(90)
-        add_loc = QPushButton("Добавить в выбранный узел")
-        add_loc.clicked.connect(self._add_loc)
-        del_loc = QPushButton("Удалить выбранное")
-        del_loc.clicked.connect(self._del_loc)
+        self.add_loc_button = QPushButton("Добавить в выбранный узел")
+        self.add_loc_button.clicked.connect(self._add_loc)
+        self.del_loc_button = QPushButton("Удалить выбранное")
+        self.del_loc_button.clicked.connect(self._del_loc)
+        for widget in (self.loc_name, self.loc_type, self.add_loc_button,
+                       self.del_loc_button):
+            widget.setEnabled(self._editable)
         loc_row.addWidget(self.loc_name)
         loc_row.addWidget(self.loc_type)
-        loc_row.addWidget(add_loc)
-        loc_row.addWidget(del_loc)
+        loc_row.addWidget(self.add_loc_button)
+        loc_row.addWidget(self.del_loc_button)
         root.addWidget(loc_row_container)
         self.refresh()
 
@@ -409,12 +417,16 @@ class OrgTab(QWidget):
         self.refresh()
 
     def _add_dep(self) -> None:
+        if not self._editable:
+            return
         parent = self._selected(self.dep_tree)
         dialog = DepartmentDialog(self.services, None, parent_id=parent, parent=self)
         if dialog.exec_() == DepartmentDialog.Accepted:
             self.refresh()
 
     def _edit_dep(self) -> None:
+        if not self._editable:
+            return
         ident = self._selected(self.dep_tree)
         if ident is None:
             QMessageBox.information(self, "Подразделения",
@@ -426,11 +438,15 @@ class OrgTab(QWidget):
             self.refresh()
 
     def _del_dep(self) -> None:
+        if not self._editable:
+            return
         ident = self._selected(self.dep_tree)
         if ident:
             self._run(lambda: self.services.organization.delete_department(ident))
 
     def _add_loc(self) -> None:
+        if not self._editable:
+            return
         name = self.loc_name.text().strip()
         if not name:
             return
@@ -441,6 +457,8 @@ class OrgTab(QWidget):
         self.loc_name.clear()
 
     def _del_loc(self) -> None:
+        if not self._editable:
+            return
         ident = self._selected(self.loc_tree)
         if ident:
             self._run(lambda: self.services.organization.delete_location(ident))
