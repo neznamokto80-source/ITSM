@@ -29,6 +29,17 @@ def test_profile_is_itsm_not_near_exe(monkeypatch, tmp_path):
     assert bootstrap.default_data_dir() == tmp_path / "Local" / "ITSM"
 
 
+def test_explicit_itsm_profile_overrides_inherited_cmdb_profile(monkeypatch, tmp_path):
+    """Служба Windows передаёт профиль ITSM, хотя от LocalSystem уже есть CMDB."""
+    from itsm import bootstrap
+    itsm_profile = tmp_path / "ITSM"
+    service_profile = tmp_path / "systemprofile" / "ITSM"
+    monkeypatch.setenv("ITSM_DATA_DIR", str(itsm_profile))
+    monkeypatch.setenv("CMDB_DATA_DIR", str(service_profile))
+    bootstrap.setup()
+    assert bootstrap.os.environ["CMDB_DATA_DIR"] == str(itsm_profile)
+
+
 def test_schema_itsm_and_defaults(tmp_path):
     db_path = tmp_path / "itsm.db"
     created = ensure_database(db_path)

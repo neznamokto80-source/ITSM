@@ -8,6 +8,7 @@ __pycache__/
 # Сборка
 build/
 dist/
+dist_verified/
 *.spec
 # Рабочие данные
 data/

@@ -1,0 +1,190 @@
+diff --git a/services/auth_service.py b/services/auth_service.py
+index f97b302..ac723de 100644
+--- a/services/auth_service.py
++++ b/services/auth_service.py
+@@ -17,9 +17,9 @@
+   * при блокировке все сеансы учётной записи отзываются;
+   * администратор не может заблокировать сам себя.
+ 
+-Вход пустым паролем запрещён. Первая учётная запись `admin` создаётся
+-только с паролем из переменной окружения `CMDB_ADMIN_PASSWORD`; сменить его
+-обязательно при первом входе.
++Пустой пароль принимается только для первой записи `admin`, пока она
++обязана задать новый пароль при первом входе. Если `CMDB_ADMIN_PASSWORD`
++указан, он используется как начальный пароль.
+ """
+ from __future__ import annotations
+ 
+@@ -62,6 +62,7 @@ ALGORITHM = "pbkdf2_sha256"
+ #: Первая учётная запись: логин `admin`, пароль только из окружения.
+ DEFAULT_ADMIN_LOGIN = "admin"
+ ADMIN_PASSWORD_ENV = "CMDB_ADMIN_PASSWORD"
++BOOTSTRAP_EMPTY_PASSWORD_ALGO = "bootstrap_empty"
+ #: Минимальная длина пароля — из политики.
+ MIN_PASSWORD_LENGTH = password_policy.MIN_LENGTH
+ #: Сколько неудач подряд ведут к блокировке.
+@@ -176,22 +177,18 @@ class AuthService:
+     def ensure_bootstrap(self) -> bool:
+         """Создаёт первого администратора, если учётных записей нет.
+ 
+-        Пароль берётся только из переменной окружения `CMDB_ADMIN_PASSWORD`.
+-        Без неё учётная запись не создаётся: админ без пароля запрещён.
++        Явно заданный пароль берётся из `CMDB_ADMIN_PASSWORD`. По умолчанию
++        первая запись создаётся с пустым паролем и обязательной сменой.
+         """
+         if self.has_users():
+             return False
+         login = os.environ.get("CMDB_ADMIN_LOGIN", DEFAULT_ADMIN_LOGIN)
+         password = str(os.environ.get(ADMIN_PASSWORD_ENV) or "")
+-        if not password.strip():
+-            logger.error(
+-                "Первая учётная запись не создана: задайте пароль в переменной "
+-                "окружения %s и перезапустите программу.",
+-                ADMIN_PASSWORD_ENV,
+-            )
+-            return False
+-        self.add(login, password, "admin", full_name="Администратор",
+-                 actor="system", must_change_password=True)
++        if password.strip():
++            self.add(login, password, "admin", full_name="Администратор",
++                     actor="system", must_change_password=True)
++        else:
++            self._add_empty_bootstrap_admin(login)
+         logger.warning(
+             "Создана первая учётная запись «%s». Смените пароль при первом "
+             "входе.",
+@@ -199,6 +196,33 @@ class AuthService:
+         )
+         return True
+ 
++    def _add_empty_bootstrap_admin(self, login: str) -> int:
++        """Создаёт только начального администратора без заданного пароля."""
++        text = normalize_login(login)
++        moment = now_utc()
++        with self.db.transaction() as conn:
++            exists = conn.execute(
++                "SELECT 1 FROM app_users WHERE login = ?", (text,)
++            ).fetchone()
++            if exists:
++                raise ConflictError(f"Учётная запись «{text}» уже есть")
++            cursor = conn.execute(
++                "INSERT INTO app_users(login, full_name, role, password_hash,"
++                " password_salt, is_active, created_at, must_change_password,"
++                " password_changed_at, failed_count, password_algo,"
++                " password_iterations, allow_admin_reset)"
++                " VALUES (?, 'Администратор', 'admin', '', '', 1, ?, 1,"
++                " NULL, 0, ?, 0, 1)",
++                (text, moment, BOOTSTRAP_EMPTY_PASSWORD_ALGO),
++            )
++            user_id = int(cursor.lastrowid)
++        self.events.add(
++            EVENT_ACCOUNT_CREATED, actor="system", target=text,
++            details="роль admin; пароль задаётся при первом входе",
++        )
++        logger.info("Создан начальный администратор %s без пароля", text)
++        return user_id
++
+     # ------------------------------------------------------------------ #
+     #  Вход
+     # ------------------------------------------------------------------ #
+@@ -242,8 +266,19 @@ class AuthService:
+             return None
+         stored_iterations = int(row.get("password_iterations") or 0)
+         used = stored_iterations if stored_iterations > 0 else LEGACY_ITERATIONS
+-        if not check_password(password, str(row.get("password_salt") or ""),
+-                              str(row.get("password_hash") or ""), used):
++        bootstrap_empty = (
++            not str(password or "")
++            and row.get("password_algo") == BOOTSTRAP_EMPTY_PASSWORD_ALGO
++            and not str(row.get("password_hash") or "")
++            and not str(row.get("password_salt") or "")
++            and str(row.get("role") or "") == "admin"
++            and bool(int(row.get("must_change_password") or 0))
++            and self.count_users() == 1
++        )
++        if not bootstrap_empty and not check_password(
++            password, str(row.get("password_salt") or ""),
++            str(row.get("password_hash") or ""), used
++        ):
+             self._register_failure(row, address)
+             self._pause(delay)
+             return None
+diff --git a/tests/test_security_secrets_3_26_1.py b/tests/test_security_secrets_3_26_1.py
+index 585ee93..fbb5f60 100644
+--- a/tests/test_security_secrets_3_26_1.py
++++ b/tests/test_security_secrets_3_26_1.py
+@@ -1,8 +1,7 @@
+-"""Тесты 3.26.1: секреты из окружения и запрет входа без пароля.
++"""Тесты 3.26.1: секреты и начальный вход администратора.
+ 
+-Проверяются негативные сценарии: пустой пароль администратора, создание
+-первой учётной записи без CMDB_ADMIN_PASSWORD и приоритет ключей из
+-окружения над config.json и файлом ключа.
++Проверяются негативные сценарии пустого хеша и обычного пользователя, а
++также приоритет ключей из окружения над config.json и файлом ключа.
+ """
+ from __future__ import annotations
+ 
+@@ -49,16 +48,19 @@ def test_empty_password_hash_never_authenticates(database):
+     assert auth.authenticate("admin", "any-password") is None
+ 
+ 
+-def test_bootstrap_without_password_creates_no_account(database, monkeypatch,
+-                                                        caplog):
+-    """Без CMDB_ADMIN_PASSWORD первая учётная запись не создаётся."""
++def test_bootstrap_without_password_creates_admin_requiring_change(
++    database, monkeypatch
++):
++    """Без CMDB_ADMIN_PASSWORD admin входит пустым паролем один раз."""
+     monkeypatch.delenv("CMDB_ADMIN_PASSWORD", raising=False)
+     auth = _auth(database)
+-    with caplog.at_level(logging.ERROR, logger="services.auth_service"):
+-        assert auth.ensure_bootstrap() is False
+-    assert auth.count_users() == 0
+-    assert auth.row_of("admin") is None
+-    assert "CMDB_ADMIN_PASSWORD" in caplog.text
++    assert auth.ensure_bootstrap() is True
++    assert auth.ensure_bootstrap() is False
++    assert auth.count_users() == 1
++    user = auth.authenticate("admin", "")
++    assert user is not None
++    assert auth.password_state(user)["must_change_password"] is True
++    assert auth.authenticate("admin", "wrong-password") is None
+ 
+ 
+ def test_bootstrap_with_password_requires_change(database, monkeypatch):
+diff --git a/tests/test_v30.py b/tests/test_v30.py
+index b1b312f..dca1751 100644
+--- a/tests/test_v30.py
++++ b/tests/test_v30.py
+@@ -117,24 +117,23 @@ def test_movement_report_shows_history(services):
+ #  2. Вход по логину и паролю
+ # --------------------------------------------------------------------- #
+ def test_auth_bootstrap_and_login(services, monkeypatch):
+-    """Первая учётная запись создаётся по паролю из окружения."""
++    """Первая учётная запись входит пустым паролем и требует его смены."""
+     auth = services.auth
+     password = "Adm-" + secrets.token_urlsafe(18)
+     monkeypatch.delenv("CMDB_ADMIN_PASSWORD", raising=False)
+-    assert auth.ensure_bootstrap() is False
+-    assert auth.has_users() is False
+-
+-    monkeypatch.setenv("CMDB_ADMIN_PASSWORD", password)
+     assert auth.ensure_bootstrap() is True
+     assert auth.ensure_bootstrap() is False
+ 
+-    user = auth.authenticate(DEFAULT_ADMIN_LOGIN, password)
++    user = auth.authenticate(DEFAULT_ADMIN_LOGIN, "")
+     assert user is not None
+     assert user["role"] == "admin"
+     assert auth.password_state(user)["must_change_password"] is True
+-    assert auth.authenticate(DEFAULT_ADMIN_LOGIN, "") is None
+     assert auth.authenticate(DEFAULT_ADMIN_LOGIN, "wrong-password") is None
+     assert auth.authenticate("no-such-user", password) is None
++    auth.change_own_password(DEFAULT_ADMIN_LOGIN, "", password, force=True)
++    user = auth.authenticate(DEFAULT_ADMIN_LOGIN, password)
++    assert user is not None
++    assert auth.password_state(user)["must_change_password"] is False
+ 
+ 
+ def test_auth_role_change_and_last_admin(services, monkeypatch):

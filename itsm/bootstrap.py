@@ -48,6 +48,12 @@ def setup() -> None:
     for entry in (str(core), str(root)):
         if entry not in sys.path:
             sys.path.insert(0, entry)
+    # Явный профиль ITSM важнее унаследованного CMDB_DATA_DIR: служба
+    # Windows запускает дочерний веб-сервер под LocalSystem, и без этого
+    # он читал бы config.json системного профиля вместо профиля ITSM.
+    explicit = str(os.environ.get("ITSM_DATA_DIR") or "").strip()
+    if explicit:
+        os.environ["CMDB_DATA_DIR"] = explicit
     os.environ.setdefault("CMDB_DATA_DIR", str(default_data_dir()))
 
 

@@ -101,6 +101,9 @@ def service_child_environment(state: dict | None = None) -> dict[str, str]:
     data_root = str((state or {}).get("data_dir") or "").strip()
     if data_root:
         env["ITSM_DATA_DIR"] = data_root
+        # Ядро читает профиль из CMDB_DATA_DIR; в процессе службы там уже
+        # стоит системный профиль LocalSystem, поэтому его нужно заменить.
+        env["CMDB_DATA_DIR"] = data_root
     return env
 
 

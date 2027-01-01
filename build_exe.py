@@ -84,6 +84,40 @@ HIDDEN_IMPORTS = [
     "multipart",
     "python_multipart",
     "cryptography",
+    # Общее ядро ITSM подключается через runtime sys.path, поэтому PyInstaller
+    # должен видеть его пакеты явно и собирать динамические импорты.
+    "db",
+    "db.connection",
+    "db.introspect",
+    "db.itsm_migration",
+    "repositories",
+    "repositories.audit",
+    "services",
+    "services.antivirus",
+    "services.attachment_service",
+    "services.audit_export",
+    "services.auth_service",
+    "services.backup_service",
+    "services.organization_service",
+    "services.web_sessions",
+    "ui",
+    "ui.design",
+    "ui.design.dialogs",
+    "ui.design.theme",
+    "ui.design.widgets",
+    "ui.dialogs.database_dialog",
+    "ui.tablefit",
+    "utils",
+    "utils.access",
+    "utils.config",
+    "utils.errors",
+    "utils.fields",
+    "utils.paths",
+    "utils.qr",
+    "utils.secrets_store",
+    "utils.timeutil",
+    "utils.validators",
+    "web.install",
     "itsm",
     "itsm.bootstrap",
     "itsm.config",
@@ -127,7 +161,10 @@ HIDDEN_IMPORTS = [
 
 # Пакеты, у которых модули подключаются по строковым именам (uvicorn:
 # циклы событий, протоколы, middleware). Собираем все их подмодули.
-COLLECT_SUBMODULES = ["uvicorn", "fastapi", "starlette", "web", "itsm", "segno"]
+COLLECT_SUBMODULES = [
+    "uvicorn", "fastapi", "starlette", "web", "itsm", "segno",
+    "db", "repositories", "services", "ui", "utils",
+]
 
 # Данные, которые нужны приложению в рантайме (схема, шаблон конфига, иконка).
 DATAS = [
@@ -457,6 +494,11 @@ def _build_command(name: str, entry: Path, windowed: bool, onefile: bool) -> lis
         "--clean",
         "--onefile" if onefile else "--onedir",
     ]
+
+    # bootstrap.setup() добавляет core в sys.path только во время
+    # выполнения; PyInstaller анализирует импорты отдельно и этот путь нужно
+    # передать явно, иначе utils и другие общие пакеты не попадут в EXE.
+    command.extend(["--paths", str(PROJECT_ROOT / "core")])
 
     if ICON_PATH.exists():
         command.extend(["--icon", str(ICON_PATH)])

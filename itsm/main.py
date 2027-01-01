@@ -75,15 +75,19 @@ def serve_web(args: argparse.Namespace, config) -> int:
     import os
     from itsm.web.app import _Server
 
-    print(f"Веб-сервер {APP_NAME}: {args.host}:{args.port}")
+    message = f"Веб-сервер {APP_NAME}: {args.host}:{args.port}"
+    if sys.stdout is None:
+        logger.info("%s", message)
+    else:
+        print(message)
     if args.ssl_certfile:
         uvicorn.run(_Server(), host=args.host, port=int(args.port),
                     ssl_certfile=args.ssl_certfile,
                     ssl_keyfile=args.ssl_keyfile,
-                    log_level="warning")
+                    log_level="warning", log_config=None)
     else:
         uvicorn.run(_Server(), host=args.host, port=int(args.port),
-                    log_level="warning")
+                    log_level="warning", log_config=None)
     return 0
 
 
